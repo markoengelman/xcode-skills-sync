@@ -8,6 +8,8 @@ agents that read a project's `.agents/skills` can then use them.
 The skills are **project-scoped**: each adds a few hundred tokens to every session, so they only
 appear in projects where you enable the plugin.
 
+![Installing the plugin, the first export from Xcode 27.0, and the automatic re-export after updating to Xcode 27.2](demo/xcode-skills.gif)
+
 Why it exists and how it was built:
 [Auto-sync Xcode's agent skills to Claude Code](https://markoengelman.com/auto-sync-xcodes-agent-skills-to-claude-code/).
 
@@ -73,13 +75,13 @@ xcrun agent skills export ──► ~/.claude/plugins/data/…/skills/xcode-<nam
 
 ## Commands
 
-Inside Claude Code:
+Inside Claude Code (plugin commands are namespaced as `/<plugin>:<command>`):
 
 | Command | What it does |
 |---|---|
-| `/xcode-skills` or `/xcode-skills status` | Source Xcode, last export, and the state of this project's links |
-| `/xcode-skills export` | Export now, even if nothing changed |
-| `/xcode-skills clean` | Remove this project's links and the exported skills |
+| `/xcode-skills:xcode-skills` or `/xcode-skills:xcode-skills status` | Source Xcode, last export, and the state of this project's links |
+| `/xcode-skills:xcode-skills export` | Export now, even if nothing changed |
+| `/xcode-skills:xcode-skills clean` | Remove this project's links and the exported skills |
 
 In `status`, every link should be `ok`. Other states are fixed at the next session, except
 `foreign`: something else with that name already exists, and it is left untouched.
@@ -92,7 +94,7 @@ The same script runs from a shell (`bin/xcode-skills --help`). Point it at the p
 
 ## Remove from a project
 
-Run `/xcode-skills clean` in the project first, then:
+Run `/xcode-skills:xcode-skills clean` in the project first, then:
 
 ```sh
 claude plugin uninstall xcode-skills@xcode-skills-sync --scope local   # or --scope project

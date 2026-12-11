@@ -12,7 +12,7 @@ Xcode, with no manual steps after installing the plugin in a project.
 |---|---|
 | `bin/xcode-skills` | The whole implementation. Subcommands: `export`, `status`, `clean`, `hook`. Bash 3.2 compatible (macOS system bash), no dependencies beyond `xcrun`, `xcode-select` and `PlistBuddy`. |
 | `hooks/hooks.json` | `SessionStart` (matcher `startup`, so not on resume, `/clear` or compaction) → `bin/xcode-skills hook --state-dir "${CLAUDE_PLUGIN_DATA}"` |
-| `commands/xcode-skills.md` | `/xcode-skills [status\|export\|clean]`, runs the script and relays its output |
+| `commands/xcode-skills.md` | `/xcode-skills:xcode-skills [status\|export\|clean]`, runs the script and relays its output |
 | `.claude-plugin/` | Plugin manifest and the `xcode-skills-sync` marketplace pointing at this repo |
 | `tests/` | Plain-bash runner, fake `xcrun` and `xcode-select`, fixture Xcode bundles built per test |
 
