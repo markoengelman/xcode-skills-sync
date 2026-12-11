@@ -1,0 +1,17 @@
+{
+  "description": "Re-export Xcode's skills when the selected Xcode changes and link them into the project.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/xcode-skills\" hook --state-dir \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

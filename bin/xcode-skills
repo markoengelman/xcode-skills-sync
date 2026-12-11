@@ -2,7 +2,7 @@
 # xcode-skills — export the agent skills bundled with Xcode, link them into a
 # project's skills folders and keep them in sync with the active Xcode.
 #
-# Usage: xcode-skills <export> [--state-dir <dir>] [--project-dir <dir>]
+# Usage: xcode-skills <export|hook> [--state-dir <dir>] [--project-dir <dir>]
 #
 # Compatible with the macOS system bash (3.2).
 set -uo pipefail
@@ -301,10 +301,86 @@ do_export() {
   fi
 
   write_state "$dev" "$version" "$build"
+  save_fingerprint "$dev"
   link_skills
   prune_links
   release_lock
   echo "Exported $count Xcode skills from Xcode $version ($build)"
+}
+
+# ---------- SessionStart hook ----------
+
+# hook_message <text> — shows <text> to the user via the hook's JSON output.
+hook_message() {
+  local msg
+  msg="$(json_escape "$(echo "$1" | tr '\n' ' ' | sed 's/ *$//')")"
+  printf '{"systemMessage": "xcode-skills: %s"}\n' "$msg"
+}
+
+# hook_warn <text> — like hook_message, but each distinct warning is shown
+# only once so a persistent problem doesn't nag on every session.
+hook_warn() {
+  local last="$STATE_DIR/last-warning"
+  [[ -n "$STATE_DIR" && -f "$last" && "$(cat "$last")" == "$1" ]] && return 0
+  [[ -n "$STATE_DIR" ]] && echo "$1" > "$last"
+  hook_message "$1"
+}
+
+# fingerprint <dev> — identifies one Xcode install: its path plus the
+# nanosecond mtime, inode and size of its version.plist. Any Xcode update
+# rewrites that file; switching Xcode changes the path.
+fingerprint() {
+  local s
+  s="$(stat -f '%Fm:%i:%z' "$1/../version.plist" 2>/dev/null)" || return 1
+  echo "$1|$s"
+}
+
+# save_fingerprint <dev> — records which Xcode the export came from.
+save_fingerprint() {
+  local fp
+  fp="$(fingerprint "$1")" && echo "$fp" > "$STATE_DIR/fingerprint"
+}
+
+# is_current <dev> — true if the export exists and came from this Xcode.
+is_current() {
+  local saved
+  [[ -d "$STATE_DIR/skills" && -f "$STATE_DIR/fingerprint" ]] || return 1
+  read -r saved < "$STATE_DIR/fingerprint" || return 1
+  [[ "$saved" == "$(fingerprint "$1")" ]]
+}
+
+# do_hook <state-dir> — re-exports only when the selected Xcode changed;
+# otherwise just repairs links. Never fails: problems become a one-time
+# warning.
+do_hook() {
+  local dev out rc had_state summary notes
+  if ! set_state_dir "$1"; then
+    hook_message "no plugin data directory; cannot export Xcode skills"
+    return 0
+  fi
+
+  if dev="$(resolve_dev 2>/dev/null)" && is_current "$dev"; then
+    [[ -d "$STATE_DIR/.lock" ]] && return 0
+    link_skills 2>/dev/null
+    prune_links
+    return 0
+  fi
+
+  [[ -f "$(state_file)" ]] && had_state=1 || had_state=0
+  out="$(do_export 2>&1)"
+  rc=$?
+  out="$(echo "$out" | sed 's/^xcode-skills: //')"
+  if [[ $rc -eq 0 ]]; then
+    rm -f "$STATE_DIR/last-warning"
+    # The summary is the last line; anything before it is a warning.
+    summary="${out##*$'\n'}"
+    notes="${out%"$summary"}"
+    [[ $had_state -eq 1 ]] && summary="Re-exported${summary#Exported}"
+    hook_message "$summary${notes:+. $notes}"
+  elif [[ $rc -ne 75 ]]; then
+    hook_warn "$out"
+  fi
+  return 0
 }
 
 # ---------- entry point ----------
@@ -315,6 +391,8 @@ Usage: xcode-skills <command> [--state-dir <dir>] [--project-dir <dir>]
 
 Commands:
   export   Export Xcode's skills now (even if already up to date)
+  hook     SessionStart hook: re-export only if Xcode changed, then
+           repair the project's links
 
 The project defaults to \$CLAUDE_PROJECT_DIR, or else the current directory.
 Skills are never linked into the home folder.
@@ -344,6 +422,7 @@ main() {
 
   case "$cmd" in
     help) usage; return 0 ;;
+    hook) do_hook "$state"; return 0 ;;
     export)
       if [[ -z "$state" ]]; then
         warn "no state directory: pass --state-dir <dir> or set XCODE_SKILLS_STATE_DIR"

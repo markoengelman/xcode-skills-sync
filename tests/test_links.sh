@@ -39,6 +39,18 @@ test_home_folder_as_project_links_nothing() {
   assert_missing "$HOME_AGENTS/xcode-alpha"
 }
 
+test_hook_links_a_new_project_without_re_exporting() {
+  run_cli hook --state-dir "$STATE"
+  local other="$WORK/other"
+  mkdir -p "$other"
+  export CLAUDE_PROJECT_DIR="$other" FAKE_LOG="$WORK/xcrun.log"
+  run_cli hook --state-dir "$STATE"
+  assert_eq "" "$OUT"
+  assert_missing "$FAKE_LOG"
+  assert_link_to "$other/.claude/skills/xcode-alpha" "$STATE/skills/xcode-alpha"
+  assert_link_to "$CLAUDE/xcode-alpha" "$STATE/skills/xcode-alpha"
+}
+
 test_export_skips_existing_directory_it_does_not_own() {
   mkdir -p "$CLAUDE/xcode-alpha"
   echo mine > "$CLAUDE/xcode-alpha/SKILL.md"
