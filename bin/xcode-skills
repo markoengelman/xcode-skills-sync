@@ -2,7 +2,7 @@
 # xcode-skills — export the agent skills bundled with Xcode, link them into a
 # project's skills folders and keep them in sync with the active Xcode.
 #
-# Usage: xcode-skills <export|hook> [--state-dir <dir>] [--project-dir <dir>]
+# Usage: xcode-skills <export|status|hook> [--state-dir <dir>] [--project-dir <dir>]
 #
 # Compatible with the macOS system bash (3.2).
 set -uo pipefail
@@ -131,6 +131,7 @@ list_skills() {
 # ---------- state ----------
 
 STATE_DIR=""
+STATE_HINT=""
 
 # set_state_dir <dir> [--no-create] — absolutizes and stores the state
 # directory, creating it unless --no-create is given.
@@ -308,6 +309,59 @@ do_export() {
   echo "Exported $count Xcode skills from Xcode $version ($build)"
 }
 
+# link_state <link> — ok | missing | foreign | dangling | stale
+link_state() {
+  local link="$1"
+  if [[ ! -e "$link" && ! -L "$link" ]]; then echo "missing"
+  elif ! is_owned_link "$link"; then echo "foreign"
+  elif [[ ! -e "$link" ]]; then echo "dangling"
+  elif [[ "$(readlink "$link")" != "$STATE_DIR/skills/$(basename "$link")" ]]; then echo "stale"
+  else echo "ok"
+  fi
+}
+
+# do_status — read-only report of the source Xcode, last export and links.
+do_status() {
+  local dev build version t s line
+  if dev="$(resolve_dev 2>/dev/null)"; then
+    build="$(xcode_build "$dev")"; version="$(xcode_version "$dev")"
+    echo "Xcode:       $(xcode_app "$dev") (${version:-?}, build ${build:-?})"
+  else
+    echo "Xcode:       not found (xcode-select -p does not point to an Xcode.app)"
+  fi
+
+  if [[ -z "$STATE_DIR" || ! -f "$(state_file)" ]]; then
+    if [[ -n "$STATE_HINT" ]]; then echo "Last export: unknown ($STATE_HINT)"
+    else echo "Last export: none yet"
+    fi
+    return 0
+  fi
+  line="Xcode $(read_state version) ($(read_state build)) at $(read_state exportedAt)"
+  if [[ -n "$dev" ]] && is_current "$dev"; then
+    line="$line — up to date"
+  else
+    line="$line — outdated, re-exported at next session start (or run: xcode-skills export)"
+  fi
+  echo "Last export: $line"
+  echo "State dir:   $STATE_DIR"
+  if [[ -z "$PROJECT_DIR" ]]; then
+    echo "Project:     none (pass --project-dir <dir>)"
+    return 0
+  elif is_home_project; then
+    echo "Project:     $PROJECT_DIR is the home folder; skills are not linked here"
+    return 0
+  fi
+  echo "Project:     $PROJECT_DIR"
+  echo "Skills:      $(list_skills "$STATE_DIR/skills" | wc -l | tr -d ' ')"
+  for s in $(list_skills "$STATE_DIR/skills"); do
+    line="$(printf '  %-52s' "$s")"
+    while IFS= read -r t; do
+      line="$line $(basename "$(dirname "$t")")/skills: $(link_state "$t/$s")"
+    done < <(targets)
+    echo "$line"
+  done
+}
+
 # ---------- SessionStart hook ----------
 
 # hook_message <text> — shows <text> to the user via the hook's JSON output.
@@ -391,6 +445,7 @@ Usage: xcode-skills <command> [--state-dir <dir>] [--project-dir <dir>]
 
 Commands:
   export   Export Xcode's skills now (even if already up to date)
+  status   Show the source Xcode, the last export and the project's links
   hook     SessionStart hook: re-export only if Xcode changed, then
            repair the project's links
 
@@ -417,12 +472,20 @@ main() {
       *) [[ -z "$cmd" ]] && cmd="$1" || { warn "unexpected argument: $1"; return 64; }; shift ;;
     esac
   done
-  cmd="${cmd:-help}"
+  cmd="${cmd:-status}"
   set_project_dir "$project"
 
   case "$cmd" in
     help) usage; return 0 ;;
     hook) do_hook "$state"; return 0 ;;
+    status)
+      if [[ -z "$state" ]]; then
+        STATE_HINT="pass --state-dir <dir> to include the export"
+      else
+        set_state_dir "$state" --no-create
+      fi
+      "do_$cmd"
+      return $? ;;
     export)
       if [[ -z "$state" ]]; then
         warn "no state directory: pass --state-dir <dir> or set XCODE_SKILLS_STATE_DIR"
