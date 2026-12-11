@@ -1,0 +1,9 @@
+#!/bin/bash
+# Test double for `xcode-select -p`; prints $FAKE_XCODE_SELECT.
+if [[ "${1:-}" == "-p" || "${1:-}" == "--print-path" ]]; then
+  [[ -n "${FAKE_XCODE_SELECT:-}" ]] || { echo "xcode-select: error: unable to get active developer directory" >&2; exit 2; }
+  echo "$FAKE_XCODE_SELECT"
+  exit 0
+fi
+echo "fake xcode-select: unsupported invocation: $*" >&2
+exit 64

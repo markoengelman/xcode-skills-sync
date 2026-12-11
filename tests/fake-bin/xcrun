@@ -1,0 +1,61 @@
+#!/bin/bash
+# Test double for `xcrun`. Supports only what bin/xcode-skills calls:
+#   xcrun --find agent
+#   xcrun agent skills export --output-dir <dir> [--replace-existing]
+# Behaviour is controlled with environment variables:
+#   FAKE_SKILLS        space-separated skill names to export (default: "alpha beta")
+#   FAKE_NO_AGENT      if set, `agent` is reported as missing (pre-Xcode 27)
+#   FAKE_EXPORT_FAIL   if set, the export exits non-zero
+#   FAKE_LOG           if set, each call appends "DEVELOPER_DIR=<value> <args>" to this file
+set -euo pipefail
+
+[[ -n "${FAKE_LOG:-}" ]] && echo "DEVELOPER_DIR=${DEVELOPER_DIR:-} $*" >> "$FAKE_LOG"
+
+if [[ "${1:-}" == "--find" && "${2:-}" == "agent" ]]; then
+  [[ -n "${FAKE_NO_AGENT:-}" ]] && { echo "xcrun: error: unable to find utility \"agent\"" >&2; exit 72; }
+  echo "${DEVELOPER_DIR:-/fake}/usr/bin/agent"
+  exit 0
+fi
+
+if [[ "${1:-}" == "agent" && "${2:-}" == "skills" && "${3:-}" == "export" ]]; then
+  [[ -n "${FAKE_NO_AGENT:-}" ]] && { echo "xcrun: error: unable to find utility \"agent\"" >&2; exit 72; }
+  [[ -n "${FAKE_EXPORT_FAIL:-}" ]] && { echo "error: export failed" >&2; exit 1; }
+  shift 3
+  out=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --output-dir) out="$2"; shift 2 ;;
+      --replace-existing) shift ;;
+      *) out="$1"; shift ;;
+    esac
+  done
+  [[ -n "$out" ]] || { echo "error: missing output dir" >&2; exit 64; }
+  mkdir -p "$out"
+  skills="${FAKE_SKILLS-alpha beta}"
+  count=0
+  for s in $skills; do
+    mkdir -p "$out/$s/references"
+    cat > "$out/$s/SKILL.md" <<SKILL
+---
+description: Placeholder skill $s used by the test suite.
+name: $s
+---
+# $s
+
+Placeholder body. See references/guide.md.
+SKILL
+    echo "Placeholder reference for $s." > "$out/$s/references/guide.md"
+    if [[ "$s" == "beta" ]]; then
+      mkdir -p "$out/$s/scripts"
+      printf '#!/bin/sh\necho tool\n' > "$out/$s/scripts/tool.sh"
+      chmod 555 "$out/$s/scripts/tool.sh"
+    fi
+    count=$((count + 1))
+  done
+  echo "Exported $count skills to $out"
+  for s in $skills; do echo "  ✓ $s"; done
+  exit 0
+fi
+
+echo "fake xcrun: unsupported invocation: $*" >&2
+exit 64
