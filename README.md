@@ -8,6 +8,8 @@ agents that read a project's `.agents/skills` can then use them.
 The skills are **project-scoped**: each adds a few hundred tokens to every session, so they only
 appear in projects where you enable the plugin.
 
+![Installing the plugin, the first export from Xcode 27.0, and the automatic re-export after updating to Xcode 27.2](demo/xcode-skills.gif)
+
 Why it exists and how it was built:
 [Auto-sync Xcode's agent skills to Claude Code](https://markoengelman.com/auto-sync-xcodes-agent-skills-to-claude-code/).
 
