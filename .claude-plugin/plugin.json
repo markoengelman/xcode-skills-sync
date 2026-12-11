@@ -1,0 +1,10 @@
+{
+  "name": "xcode-skills",
+  "version": "0.1.0",
+  "description": "Exports the agent skills bundled with Xcode into the projects it is enabled in and re-exports them whenever Xcode is updated or switched.",
+  "author": {
+    "name": "Marko Engelman"
+  },
+  "license": "MIT",
+  "keywords": ["xcode", "ios", "swift", "skills"]
+}

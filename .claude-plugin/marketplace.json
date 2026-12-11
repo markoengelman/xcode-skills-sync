@@ -1,0 +1,14 @@
+{
+  "name": "xcode-skills-sync",
+  "description": "Keeps the agent skills bundled with Xcode synced into your Apple projects.",
+  "owner": {
+    "name": "Marko Engelman"
+  },
+  "plugins": [
+    {
+      "name": "xcode-skills",
+      "source": "./",
+      "description": "Exports Xcode's bundled agent skills into a project's .claude/skills and .agents/skills and keeps them in sync with Xcode updates."
+    }
+  ]
+}
