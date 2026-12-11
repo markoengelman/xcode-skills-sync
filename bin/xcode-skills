@@ -2,7 +2,7 @@
 # xcode-skills — export the agent skills bundled with Xcode, link them into a
 # project's skills folders and keep them in sync with the active Xcode.
 #
-# Usage: xcode-skills <export> [--state-dir <dir>]
+# Usage: xcode-skills <export> [--state-dir <dir>] [--project-dir <dir>]
 #
 # Compatible with the macOS system bash (3.2).
 set -uo pipefail
@@ -196,6 +196,69 @@ release_lock() {
   return 0
 }
 
+# ---------- symlinks ----------
+
+PROJECT_DIR=""
+
+# set_project_dir <dir> — absolutizes and stores the project the skills are
+# linked into. Fails if it doesn't exist.
+set_project_dir() {
+  [[ -n "$1" && -d "$1" ]] || return 1
+  PROJECT_DIR="$(cd "$1" && pwd)"
+}
+
+# is_home_project — true if the project is the home folder, where linking
+# would make the skills global again.
+is_home_project() {
+  [[ "$PROJECT_DIR" -ef "$HOME" ]]
+}
+
+# targets — the project's skills folders the exported skills are linked
+# into. Empty when there is no project or the project is the home folder.
+targets() {
+  [[ -n "$PROJECT_DIR" ]] || return 0
+  is_home_project && return 0
+  echo "$PROJECT_DIR/.agents/skills"
+  echo "$PROJECT_DIR/.claude/skills"
+}
+
+# is_owned_link <path> — true if <path> is a symlink this tool created:
+# it points into the current state dir, or into any xcode-skills plugin
+# data dir (e.g. one left behind by an earlier install).
+is_owned_link() {
+  local target
+  [[ -L "$1" ]] || return 1
+  target="$(readlink "$1")"
+  case "$target" in
+    "$STATE_DIR/skills/$PREFIX"*) return 0 ;;
+    */plugins/data/xcode-skills*/skills/"$PREFIX"*) return 0 ;;
+  esac
+  return 1
+}
+
+# link_skills — links every exported skill into each target folder.
+# Entries the tool does not own are never touched; that skill is skipped
+# in that folder with a warning. Forks nothing when every link is in place.
+link_skills() {
+  local t s link want
+  while IFS= read -r t; do
+    [[ -d "$t" ]] || mkdir -p "$t" || { warn "cannot create $t"; continue; }
+    for s in $(list_skills "$STATE_DIR/skills"); do
+      link="$t/$s"
+      want="$STATE_DIR/skills/$s"
+      if [[ -L "$link" && "$link" -ef "$want" ]]; then
+        continue
+      elif [[ ! -e "$link" && ! -L "$link" ]]; then
+        ln -s "$want" "$link"
+      elif is_owned_link "$link"; then
+        ln -sfn "$want" "$link"
+      else
+        warn "skipping $link: it already exists and was not created by xcode-skills"
+      fi
+    done
+  done < <(targets)
+}
+
 # ---------- commands ----------
 
 # do_export — export from the active Xcode and print a one-line summary.
@@ -224,6 +287,7 @@ do_export() {
   fi
 
   write_state "$dev" "$version" "$build"
+  link_skills
   release_lock
   echo "Exported $count Xcode skills from Xcode $version ($build)"
 }
@@ -232,10 +296,13 @@ do_export() {
 
 usage() {
   cat <<USAGE
-Usage: xcode-skills <command> [--state-dir <dir>]
+Usage: xcode-skills <command> [--state-dir <dir>] [--project-dir <dir>]
 
 Commands:
   export   Export Xcode's skills now (even if already up to date)
+
+The project defaults to \$CLAUDE_PROJECT_DIR, or else the current directory.
+Skills are never linked into the home folder.
 
 Environment:
   XCODE_SKILLS_STATE_DIR      Where exported skills and state live (same as
@@ -245,17 +312,20 @@ USAGE
 }
 
 main() {
-  local cmd="" state="${XCODE_SKILLS_STATE_DIR:-}"
+  local cmd="" state="${XCODE_SKILLS_STATE_DIR:-}" project="${CLAUDE_PROJECT_DIR:-$PWD}"
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --state-dir) state="${2:-}"; shift 2 || shift ;;
       --state-dir=*) state="${1#--state-dir=}"; shift ;;
+      --project-dir) project="${2:-}"; shift 2 || shift ;;
+      --project-dir=*) project="${1#--project-dir=}"; shift ;;
       -h|--help) cmd="help"; shift ;;
       -*) warn "unknown option: $1"; usage >&2; return 64 ;;
       *) [[ -z "$cmd" ]] && cmd="$1" || { warn "unexpected argument: $1"; return 64; }; shift ;;
     esac
   done
   cmd="${cmd:-help}"
+  set_project_dir "$project"
 
   case "$cmd" in
     help) usage; return 0 ;;
