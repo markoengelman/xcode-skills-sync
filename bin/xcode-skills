@@ -2,7 +2,7 @@
 # xcode-skills — export the agent skills bundled with Xcode, link them into a
 # project's skills folders and keep them in sync with the active Xcode.
 #
-# Usage: xcode-skills <export|status|hook> [--state-dir <dir>] [--project-dir <dir>]
+# Usage: xcode-skills <export|status|clean|hook> [--state-dir <dir>] [--project-dir <dir>]
 #
 # Compatible with the macOS system bash (3.2).
 set -uo pipefail
@@ -362,6 +362,29 @@ do_status() {
   done
 }
 
+# do_clean — removes every link of ours in the project and, when the state
+# dir is known, the exported files.
+do_clean() {
+  local t link removed=0
+  if [[ -n "$STATE_DIR" ]]; then
+    acquire_lock || { warn "an export is running; try again in a moment"; return 75; }
+  fi
+  while IFS= read -r t; do
+    for link in "$t"/"$PREFIX"*; do
+      is_owned_link "$link" || continue
+      rm -f "$link" && removed=$((removed + 1))
+    done
+  done < <(targets)
+  if [[ -n "$STATE_DIR" ]]; then
+    rm -rf "$STATE_DIR/skills" "$STATE_DIR/skills.new"
+    rm -f "$(state_file)" "$STATE_DIR/last-warning" "$STATE_DIR/fingerprint"
+    release_lock
+    echo "Removed $removed links and the exported Xcode skills."
+  else
+    echo "Removed $removed links${STATE_HINT:+ ($STATE_HINT)}."
+  fi
+}
+
 # ---------- SessionStart hook ----------
 
 # hook_message <text> — shows <text> to the user via the hook's JSON output.
@@ -446,6 +469,8 @@ Usage: xcode-skills <command> [--state-dir <dir>] [--project-dir <dir>]
 Commands:
   export   Export Xcode's skills now (even if already up to date)
   status   Show the source Xcode, the last export and the project's links
+  clean    Remove the project's links and the exported skills (the hook
+           exports them again at the next session; uninstall to stop)
   hook     SessionStart hook: re-export only if Xcode changed, then
            repair the project's links
 
@@ -478,7 +503,7 @@ main() {
   case "$cmd" in
     help) usage; return 0 ;;
     hook) do_hook "$state"; return 0 ;;
-    status)
+    status|clean)
       if [[ -z "$state" ]]; then
         STATE_HINT="pass --state-dir <dir> to include the export"
       else
