@@ -259,6 +259,20 @@ link_skills() {
   done < <(targets)
 }
 
+# prune_links — removes our links in the project that are dangling or whose
+# skill is no longer exported (e.g. dropped by a newer Xcode, or left over
+# from an uninstalled copy of the plugin).
+prune_links() {
+  local t link
+  while IFS= read -r t; do
+    for link in "$t"/"$PREFIX"*; do
+      [[ -L "$link" ]] || continue
+      [[ -e "$link" && -d "$STATE_DIR/skills/${link##*/}" ]] && continue
+      is_owned_link "$link" && rm -f "$link"
+    done
+  done < <(targets)
+}
+
 # ---------- commands ----------
 
 # do_export — export from the active Xcode and print a one-line summary.
@@ -288,6 +302,7 @@ do_export() {
 
   write_state "$dev" "$version" "$build"
   link_skills
+  prune_links
   release_lock
   echo "Exported $count Xcode skills from Xcode $version ($build)"
 }
