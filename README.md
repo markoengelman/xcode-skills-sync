@@ -8,6 +8,9 @@ agents that read a project's `.agents/skills` can then use them.
 The skills are **project-scoped**: each adds a few hundred tokens to every session, so they only
 appear in projects where you enable the plugin.
 
+Why it exists and how it was built:
+[Auto-sync Xcode's agent skills to Claude Code](https://markoengelman.com/auto-sync-xcodes-agent-skills-to-claude-code/).
+
 ## Requirements
 
 macOS with **Xcode 27 or later** (the version that provides `xcrun agent`). No other dependencies.
