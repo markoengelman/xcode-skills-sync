@@ -1,0 +1,51 @@
+#!/bin/bash
+# xcode-skills — export the agent skills bundled with Xcode, link them into a
+# project's skills folders and keep them in sync with the active Xcode.
+#
+# Compatible with the macOS system bash (3.2).
+set -uo pipefail
+
+PLISTBUDDY="/usr/libexec/PlistBuddy"
+
+warn() { echo "xcode-skills: $*" >&2; }
+
+# ---------- Xcode resolution ----------
+
+# Prints the Developer dir of the Xcode to export from.
+# Honors XCODE_SKILLS_DEVELOPER_DIR, otherwise asks xcode-select.
+# Fails unless it is an Xcode.app (not the Command Line Tools).
+resolve_dev() {
+  local dev="${XCODE_SKILLS_DEVELOPER_DIR:-}"
+  if [[ -z "$dev" ]]; then
+    dev="$(xcode-select -p 2>/dev/null)" || { warn "no active developer directory (xcode-select -p failed)"; return 1; }
+  fi
+  dev="${dev%/}"
+  case "$dev" in
+    *.app/Contents/Developer) ;;
+    *) warn "active developer directory is not an Xcode.app: $dev"; return 1 ;;
+  esac
+  [[ -d "$dev" ]] || { warn "Xcode not found at $dev"; return 1; }
+  echo "$dev"
+}
+
+# read_plist <file> <key> — PlistBuddy would create a missing file and
+# print a notice on stdout, so check existence first.
+read_plist() {
+  [[ -f "$1" ]] || return 1
+  "$PLISTBUDDY" -c "Print :$2" "$1" 2>/dev/null
+}
+
+# xcode_build <dev> → e.g. 27B52
+xcode_build() {
+  read_plist "$1/../version.plist" ProductBuildVersion
+}
+
+# xcode_version <dev> → e.g. 27.2
+xcode_version() {
+  read_plist "$1/../Info.plist" CFBundleShortVersionString
+}
+
+# xcode_app <dev> → /Applications/Xcode.app
+xcode_app() {
+  echo "${1%/Contents/Developer}"
+}
