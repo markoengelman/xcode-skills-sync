@@ -49,3 +49,79 @@ xcode_version() {
 xcode_app() {
   echo "${1%/Contents/Developer}"
 }
+
+# ---------- export & post-processing ----------
+
+PREFIX="xcode-"
+
+# prefixed_name <name> → xcode-<name> (never double-prefixed)
+prefixed_name() {
+  case "$1" in
+    "$PREFIX"*) echo "$1" ;;
+    *) echo "$PREFIX$1" ;;
+  esac
+}
+
+# rewrite_name <SKILL.md> <new-name>
+# Replaces the first `name:` line inside the leading YAML frontmatter.
+# Nothing else in the file is changed. Fails if there is no frontmatter
+# or no name line in it.
+rewrite_name() {
+  local file="$1" name="$2" tmp
+  tmp="$(mktemp "${file}.XXXXXX")" || return 1
+  if awk -v name="$name" '
+    NR == 1 { if ($0 != "---") exit 2; print; infm = 1; next }
+    infm && $0 == "---" { infm = 0; if (!done) exit 3; print; next }
+    infm && !done && /^name:/ { print "name: " name; done = 1; next }
+    { print }
+    END { if (infm) exit 3 }
+  ' "$file" > "$tmp"; then
+    chmod "$(stat -f '%Lp' "$file")" "$tmp" 2>/dev/null
+    mv -f "$tmp" "$file"
+  else
+    rm -f "$tmp"
+    return 1
+  fi
+}
+
+# stage_export <dev> <staging-dir>
+# Runs Xcode's official exporter into <staging-dir>, then renames every skill
+# to its prefixed name. Skills that can't be post-processed are dropped with
+# a warning. Fails if the export fails (e.g. Xcode has no exporter).
+stage_export() {
+  local dev="$1" staging="$2" log dir name new
+  rm -rf "$staging"
+  mkdir -p "$staging" || return 1
+  if ! log="$(DEVELOPER_DIR="$dev" xcrun agent skills export --output-dir "$staging" --replace-existing 2>&1)"; then
+    warn "xcrun agent skills export failed (Xcode 27 or later is required): $log"
+    return 1
+  fi
+  for dir in "$staging"/*/; do
+    [[ -d "$dir" ]] || continue
+    dir="${dir%/}"
+    name="$(basename "$dir")"
+    new="$(prefixed_name "$name")"
+    if [[ ! -f "$dir/SKILL.md" ]] || ! rewrite_name "$dir/SKILL.md" "$new"; then
+      warn "skipping $name: SKILL.md missing or has no frontmatter name"
+      rm -rf "$dir"
+      continue
+    fi
+    [[ "$new" == "$name" ]] && continue
+    if [[ -e "$staging/$new" ]]; then
+      warn "skipping $name: $new is exported as well"
+      rm -rf "$dir"
+      continue
+    fi
+    mv "$dir" "$staging/$new" || return 1
+  done
+}
+
+# list_skills <dir> → names of skill directories in <dir>, one per line
+list_skills() {
+  local d
+  for d in "$1"/"$PREFIX"*/; do
+    [[ -d "$d" ]] || continue
+    d="${d%/}"
+    echo "${d##*/}"
+  done
+}
